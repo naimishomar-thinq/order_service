@@ -1,0 +1,372 @@
+{
+  "generated_from": ".ai/artifacts/planning.md §1 Task Breakdown",
+  "transcription_note": "Serialised from the approved plan. Not re-derived: no task invented, merged, split or reordered.",
+  "phase": "Phase 1",
+  "task_count": 30,
+  "tasks": [
+    {
+      "id": "TASK-01",
+      "name": "Cargo workspace scaffold",
+      "purpose": "Establish the workspace, pinned toolchain, lint policy and CI skeleton so every subsequent crate compiles under identical rules.",
+      "input_dependencies": [],
+      "output_produced": "`Cargo.toml` workspace, `rust-toolchain.toml` (1.83), `clippy` and `rustfmt` config, `unsafe_code = \"forbid\"` in every crate except `vendor-ffi`",
+      "files_modules_affected": "`order-platform/Cargo.toml`, `rust-toolchain.toml`, `.github/workflows/`",
+      "module_ownership": "workspace root — owns no domain boundary"
+    },
+    {
+      "id": "TASK-02",
+      "name": "Frontend monorepo scaffold",
+      "purpose": "Establish the two apps and four packages with TypeScript strict, Vite and the CI lint/type gate.",
+      "input_dependencies": [],
+      "output_produced": "`apps/trading`, `apps/ops`, `packages/*` skeletons, strict `tsconfig`",
+      "files_modules_affected": "`apps/`, `packages/`",
+      "module_ownership": "frontend workspace root"
+    },
+    {
+      "id": "TASK-03",
+      "name": "PostgreSQL schema and migrations",
+      "purpose": "Create every table, index, partition and check constraint from `lld-backend.md` §2, expand-contract ready.",
+      "input_dependencies": [],
+      "output_produced": "migration set; `orders`, `order_event`, `trade`, `sellable_balance` with hash and range partitioning, `committed_within_holding` constraint",
+      "files_modules_affected": "`migrations/`",
+      "module_ownership": "data layer — shared, owned by the order-path team per `hld.md` §7.9a"
+    },
+    {
+      "id": "TASK-04",
+      "name": "C++ shim over the vendor library",
+      "purpose": "Provide an `extern \"C\"`, exception-free, POD-only surface over the vendor's C++ client so Rust can bind it.",
+      "input_dependencies": [],
+      "output_produced": "`shim/` compiled with g++ 13.1.0 in the RHEL 9.3 builder image",
+      "files_modules_affected": "`shim/`",
+      "module_ownership": "`vendor-ffi` boundary — marshalling only, no logic"
+    },
+    {
+      "id": "TASK-05",
+      "name": "`domain` crate",
+      "purpose": "Order state machine, money and quantity newtypes, `UpdateSeq`, position arithmetic — the types every service shares.",
+      "input_dependencies": [
+        "TASK-01"
+      ],
+      "output_produced": "`OrderState`, `OrderStateMachine::apply` as a total function, `Price`/`Quantity`/`ClientRef` newtypes, `Position::apply`",
+      "files_modules_affected": "`crates/domain/`",
+      "module_ownership": "`domain` — single owning team; additive changes only"
+    },
+    {
+      "id": "TASK-06",
+      "name": "`events` crate",
+      "purpose": "Event schemas and serde contracts shared by producers and consumers.",
+      "input_dependencies": [
+        "TASK-01",
+        "TASK-05",
+        "TASK-30"
+      ],
+      "output_produced": "order event, fill, control and dead-letter envelopes; `StreamFrame`",
+      "files_modules_affected": "`crates/events/`",
+      "module_ownership": "`events` — the cross-team seam; expand-contract from first release"
+    },
+    {
+      "id": "TASK-07",
+      "name": "`telemetry` crate",
+      "purpose": "Tracing, metrics and OpenTelemetry setup applied uniformly.",
+      "input_dependencies": [
+        "TASK-01"
+      ],
+      "output_produced": "subscriber init, span conventions, metric registry",
+      "files_modules_affected": "`crates/telemetry/`",
+      "module_ownership": "`telemetry`"
+    },
+    {
+      "id": "TASK-08",
+      "name": "`wal` crate",
+      "purpose": "The local durable append log with the memory-ring, writer-thread, committed-offset design, used by both the ingest ring and the intent log.",
+      "input_dependencies": [
+        "TASK-01"
+      ],
+      "output_produced": "append, replay, truncate; batched `fsync` with the interval exposed as a correctness parameter",
+      "files_modules_affected": "`crates/wal/`",
+      "module_ownership": "`wal` — one mechanism, two callers"
+    },
+    {
+      "id": "TASK-09",
+      "name": "`vendor-ffi` safe wrapper",
+      "purpose": "Bind the shim and present a `Send`-safe async interface; the only crate permitted `unsafe`.",
+      "input_dependencies": [
+        "TASK-01",
+        "TASK-04",
+        "TASK-05"
+      ],
+      "output_produced": "`VendorGateway` trait, paisa and symbol conversion at the boundary, `catch_unwind` on every callback",
+      "files_modules_affected": "`crates/vendor-ffi/`",
+      "module_ownership": "`vendor-ffi`"
+    },
+    {
+      "id": "TASK-10",
+      "name": "`design-system` package",
+      "purpose": "Tokens and primitives shared by both frontend apps, with comfortable and compact densities.",
+      "input_dependencies": [
+        "TASK-02"
+      ],
+      "output_produced": "token set, `Button`, `Input`, `Table`, `Dialog`, `Badge`",
+      "files_modules_affected": "`packages/design-system/`",
+      "module_ownership": "`design-system`"
+    },
+    {
+      "id": "TASK-11",
+      "name": "`formatting` package",
+      "purpose": "Indian money and number formatting with lakh/crore grouping and paisa conversion — one implementation, because a second would eventually disagree.",
+      "input_dependencies": [
+        "TASK-02"
+      ],
+      "output_produced": "currency, quantity, date and relative-time formatters",
+      "files_modules_affected": "`packages/formatting/`",
+      "module_ownership": "`formatting`"
+    },
+    {
+      "id": "TASK-12",
+      "name": "Repository implementations",
+      "purpose": "`OrderRepository` and `SellableRepository` against the schema, with the contracts in §6.6 honoured exactly.",
+      "input_dependencies": [
+        "TASK-03",
+        "TASK-05"
+      ],
+      "output_produced": "`sqlx` implementations; unique-violation-as-success on replay; optimistic locking on `sellable_balance`",
+      "files_modules_affected": "`crates/persistence/`",
+      "module_ownership": "data access — narrow traits, no shared god-repository"
+    },
+    {
+      "id": "TASK-13",
+      "name": "`adapter-fast`",
+      "purpose": "Transactional lane — place, modify, cancel, order margin, `GetOrderNumberByGui`.",
+      "input_dependencies": [
+        "TASK-09",
+        "TASK-06",
+        "TASK-07",
+        "TASK-29"
+      ],
+      "output_produced": "fast-lane binary; licence validation gating readiness",
+      "files_modules_affected": "`services/adapter-fast/`",
+      "module_ownership": "vendor adapters"
+    },
+    {
+      "id": "TASK-14",
+      "name": "`adapter-stream` and ingest ring",
+      "purpose": "Streaming lane — order updates, fills, holdings callbacks — plus the three-stage ingest path.",
+      "input_dependencies": [
+        "TASK-09",
+        "TASK-08",
+        "TASK-06",
+        "TASK-07",
+        "TASK-29"
+      ],
+      "output_produced": "stream-lane binary; memory ring, writer thread, publisher; class-based shedding",
+      "files_modules_affected": "`services/adapter-stream/`",
+      "module_ownership": "vendor adapters"
+    },
+    {
+      "id": "TASK-15",
+      "name": "`adapter-service`",
+      "purpose": "Informational lane — RMS limits, scrip master, session calendar, depository mandates; publishes reference data to the compacted topic.",
+      "input_dependencies": [
+        "TASK-09",
+        "TASK-06",
+        "TASK-07",
+        "TASK-29"
+      ],
+      "output_produced": "service-lane binary; reference-topic producer",
+      "files_modules_affected": "`services/adapter-service/`",
+      "module_ownership": "vendor adapters"
+    },
+    {
+      "id": "TASK-16",
+      "name": "Order service: shard runtime",
+      "purpose": "Shard-affine runtime — dedup map, sellable balance, epoch-fenced ownership, warm-up gating readiness.",
+      "input_dependencies": [
+        "TASK-05",
+        "TASK-08",
+        "TASK-12",
+        "TASK-06",
+        "TASK-29"
+      ],
+      "output_produced": "`ShardRuntime`, ownership leases, the four-load concurrent warm-up",
+      "files_modules_affected": "`services/order/`",
+      "module_ownership": "order service"
+    },
+    {
+      "id": "TASK-17",
+      "name": "Pre-trade check chain",
+      "purpose": "The ordered chain — block, reference version, session, instrument, parameter, mandate, affordability — all in-process.",
+      "input_dependencies": [
+        "TASK-05",
+        "TASK-16"
+      ],
+      "output_produced": "`Check` trait and Phase 1 chain; fail-closed eligibility, fail-open affordability",
+      "files_modules_affected": "`services/order/checks/`",
+      "module_ownership": "order service — deliberately not a separate service"
+    },
+    {
+      "id": "TASK-18",
+      "name": "Order submit, amend and withdraw orchestration",
+      "purpose": "The write path itself — the two-I/O-call orchestration, and amend/withdraw gated on the vendor order number.",
+      "input_dependencies": [
+        "TASK-16",
+        "TASK-17",
+        "TASK-13"
+      ],
+      "output_produced": "`submit`, `amend`, `withdraw`; intent-log-before-submit ordering; recovery sweep via `GetOrderNumberByGui`",
+      "files_modules_affected": "`services/order/`",
+      "module_ownership": "order service"
+    },
+    {
+      "id": "TASK-19",
+      "name": "Vendor update application",
+      "purpose": "Apply order updates and fills — §9.1 sequence handling, fill idempotency on exchange trade reference.",
+      "input_dependencies": [
+        "TASK-05",
+        "TASK-06",
+        "TASK-14",
+        "TASK-16"
+      ],
+      "output_produced": "consumer applying `apply_vendor_update` and `apply_fill`; unknown-order events routed to the break queue",
+      "files_modules_affected": "`services/order/`",
+      "module_ownership": "order service"
+    },
+    {
+      "id": "TASK-20",
+      "name": "Edge / BFF",
+      "purpose": "Session termination, identity resolution, shape validation, shard routing with one retry on `NotOwner`.",
+      "input_dependencies": [
+        "TASK-18",
+        "TASK-07",
+        "TASK-29",
+        "TASK-30"
+      ],
+      "output_produced": "axum service; Redis routing table with pub/sub invalidation; OpenAPI spec emitted from handler types",
+      "files_modules_affected": "`services/bff/`",
+      "module_ownership": "edge — holds no per-account counters"
+    },
+    {
+      "id": "TASK-21",
+      "name": "Order read projection",
+      "purpose": "Consume order events into the query-optimised book; serve the `REQ-502` fallback read path.",
+      "input_dependencies": [
+        "TASK-06",
+        "TASK-12",
+        "TASK-29"
+      ],
+      "output_produced": "consumer with its own group; `current_as_of` stamping under lag; dead-lettering",
+      "files_modules_affected": "`services/projection/`",
+      "module_ownership": "order read projection"
+    },
+    {
+      "id": "TASK-22",
+      "name": "Stream gateway",
+      "purpose": "Terminate client WebSockets and produce the §4.1 contract — snapshot before deltas, heartbeat, close reasons.",
+      "input_dependencies": [
+        "TASK-06",
+        "TASK-07",
+        "TASK-21",
+        "TASK-29"
+      ],
+      "output_produced": "gateway service; per-account scoping; `stream_seq` assignment; connection cap",
+      "files_modules_affected": "`services/stream-gateway/`",
+      "module_ownership": "stream gateway"
+    },
+    {
+      "id": "TASK-23",
+      "name": "Generated API client",
+      "purpose": "Generate the typed client from the emitted OpenAPI spec and wire the CI check that fails the build on a breaking change.",
+      "input_dependencies": [
+        "TASK-20",
+        "TASK-02"
+      ],
+      "output_produced": "`packages/api-client/`, spec-diff CI gate",
+      "files_modules_affected": "`packages/api-client/`",
+      "module_ownership": "`api-client` — generated, never hand-edited"
+    },
+    {
+      "id": "TASK-24",
+      "name": "`stream` package",
+      "purpose": "WebSocket client, normalised store, liveness state machine, `stream_seq` gap detection, server-time offset.",
+      "input_dependencies": [
+        "TASK-22",
+        "TASK-02"
+      ],
+      "output_produced": "`packages/stream/`; snapshot-wholesale application; `snapshot_id` discard rule",
+      "files_modules_affected": "`packages/stream/`",
+      "module_ownership": "`stream` — the one package where a library was rejected"
+    },
+    {
+      "id": "TASK-25",
+      "name": "Liveness feature",
+      "purpose": "Banner, diagnostics, periodic-refresh fallback, and the liveness telemetry event.",
+      "input_dependencies": [
+        "TASK-24",
+        "TASK-10"
+      ],
+      "output_produced": "`LivenessBanner`, `useLiveness`, `client_liveness_changed` emission",
+      "files_modules_affected": "`src/features/liveness/`",
+      "module_ownership": "liveness"
+    },
+    {
+      "id": "TASK-26",
+      "name": "Order book feature",
+      "purpose": "Book and trade book, detail drawer, `ViewState` handling distinguishing empty from unavailable.",
+      "input_dependencies": [
+        "TASK-23",
+        "TASK-24",
+        "TASK-10",
+        "TASK-11"
+      ],
+      "output_produced": "`OrderBookPage`, `OrderList`, `OrderDetailDrawer`, virtualisation with `aria-setsize`",
+      "files_modules_affected": "`src/features/order-book/`",
+      "module_ownership": "order book"
+    },
+    {
+      "id": "TASK-27",
+      "name": "Order entry feature",
+      "purpose": "The ticket — compound composition, schema validation, once-per-ticket `clientRef`, confirm dialog, request cancellation.",
+      "input_dependencies": [
+        "TASK-23",
+        "TASK-24",
+        "TASK-10",
+        "TASK-11"
+      ],
+      "output_produced": "`OrderTicket` and children, `useOrderTicket`, dataset-version echo",
+      "files_modules_affected": "`src/features/order-entry/`",
+      "module_ownership": "order entry"
+    },
+    {
+      "id": "TASK-28",
+      "name": "Trading app assembly",
+      "purpose": "Compose routes, providers, error boundaries and route-level code splitting into the deployable customer app.",
+      "input_dependencies": [
+        "TASK-25",
+        "TASK-26",
+        "TASK-27"
+      ],
+      "output_produced": "`apps/trading` deployable shell",
+      "files_modules_affected": "`apps/trading/`",
+      "module_ownership": "trading app"
+    },
+    {
+      "id": "TASK-29",
+      "name": "Infrastructure provisioning",
+      "purpose": "Create the Redpanda topics, Redis instance and object storage every service assumes exists. Added after a dependency probe found six tasks consuming topics and Redis keys with no task creating them.",
+      "input_dependencies": [],
+      "output_produced": "Redpanda topics with 64 partitions keyed by account, per-consumer-group dead-letter topics, the compacted reference topic and the control topic; Redis with replication and automated failover; write-once object storage for the audit archive",
+      "files_modules_affected": "`infra/topics/`, `infra/redis/`, `infra/storage/`",
+      "module_ownership": "infrastructure — not a runtime module; owned jointly, changed by the order-path team"
+    },
+    {
+      "id": "TASK-30",
+      "name": "`api-types` crate",
+      "purpose": "House the view DTOs — `OrderView`, `PositionView`, `HoldingView`, `LimitsResponse` — that both the API layer and the stream frames depend on. Added after a probe found `StreamFrame` in the `events` crate referencing `OrderView`, which is defined in the API contract, producing a cycle between TASK-06 and TASK-20.",
+      "input_dependencies": [
+        "TASK-05"
+      ],
+      "output_produced": "view types with their `serde` and `utoipa` derives; the mapping from domain types at the boundary",
+      "files_modules_affected": "`crates/api-types/`",
+      "module_ownership": "`api-types` — shared contract surface; expand-contract discipline as for `events`"
+    }
+  ]
+}
